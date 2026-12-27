@@ -2034,10 +2034,10 @@ jobs:
           CONFIG_KSU_SUSFS_OPEN_REDIRECT=y
           CONFIG_KSU_SUSFS_SUS_MAP=y
           EOF
-          # 排查单变量：这一项先关回去。它把 ksu_getpriority.h 编进内核并在 syscall 表上
-          # 换掉 __arm64_sys_getpriority，是本次唯一新增的代码路径，先排除它再谈别的。
+          # 排查结束，把 PRIORITY_UID_FILTER 也开回来：崩因已确认是 susfs_config 里
+          # 残留的 uname_value，与这一项无关。热路径那行 printk 已在上面静音。
           if grep -qsE '^[[:space:]]*config[[:space:]]+KSU_SUSFS_PRIORITY_UID_FILTER([[:space:]]|$)' "$KERNEL_ROOT/KernelSU/kernel/Kconfig"; then
-            echo "# CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER is not set" >> "$DEFCONFIG"
+            echo "CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=y" >> "$DEFCONFIG"
           fi
 
       - name: 将内核子版本号固定为目标值
