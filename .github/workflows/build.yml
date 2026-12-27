@@ -2347,12 +2347,14 @@ jobs:
           # 这里用仓库内的原厂 vbmeta 作基线，把 boot 那条 descriptor 按本次镜像重算，
           # 产出一份配套的 vbmeta，随 boot 一起上传。
           cp "$GITHUB_WORKSPACE/prebuilt/vbmeta_baseline.img" ./vbmeta_baseline.img
-          $AVBTOOL update_partition_descriptor \
+          # 工具链自带的 avbtool 没有 update_partition_descriptor 子命令，
+          # 这里改用仓库内那份 1.4.0，它的 descriptor 操作是完整的。
+          python3 "$GITHUB_WORKSPACE/prebuilt/avbtool.py" update_partition_descriptor \
             --image ./vbmeta_baseline.img \
             --partition_image boot-gz.img \
             --output "../vbmeta-${CONFIG}.img" \
             --key "$BOOT_SIGN_KEY_PATH" --algorithm SHA256_RSA2048
-          $AVBTOOL info_image --image "../vbmeta-${CONFIG}.img" | grep -A5 "Partition Name:        boot"
+          python3 "$GITHUB_WORKSPACE/prebuilt/avbtool.py" info_image --image "../vbmeta-${CONFIG}.img" | grep -A5 "Partition Name:        boot"
           ls -la "../vbmeta-${CONFIG}.img"
 
       - name: 收集补丁冲突文件
