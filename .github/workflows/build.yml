@@ -2023,10 +2023,11 @@ jobs:
           CONFIG_KSU_SUSFS_SUS_PATH=y
           CONFIG_KSU_SUSFS_SUS_MOUNT=y
           CONFIG_KSU_SUSFS_SUS_KSTAT=y
-          # 单变量排查第二步：SPOOF_UNAME 关回 not set。
-          # PRIORITY_UID_FILTER 已经关掉、仍然第一屏震动，说明元凶在这一层。
-          # 版本号与构建时间由编译期给出，显示不受影响。
-          # CONFIG_KSU_SUSFS_SPOOF_UNAME is not set
+          # 单变量排查第三步：SPOOF_UNAME 开回 y，PRIORITY_UID_FILTER 仍保持关闭。
+          # 上一版崩的原因已定位到 susfs_config 里残留的 uname_value 值：
+          # 那个值会让 static key 置位、把 susfs_spoof_uname 拉进 newuname 热路径。
+          # 配置清空后 key 恒为 false，功能在、代码不执行。
+          CONFIG_KSU_SUSFS_SPOOF_UNAME=y
           CONFIG_KSU_SUSFS_ENABLE_LOG=y
           CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y
           CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y
