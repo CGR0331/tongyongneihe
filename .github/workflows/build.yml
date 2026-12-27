@@ -1921,9 +1921,11 @@ jobs:
           CONFIG_KSU_SUSFS_SUS_PATH=y
           CONFIG_KSU_SUSFS_SUS_MOUNT=y
           CONFIG_KSU_SUSFS_SUS_KSTAT=y
-          # 关闭 uname 伪装：内核 [vdso] 的 .note.Linux 记录真实版本（例如 5.15.227），
-          # uname 一旦被改成别的值，两者立刻互相矛盾，暴露"内核被替换"这件事。
-          # CONFIG_KSU_SUSFS_SPOOF_UNAME is not set
+          # 保留 uname 伪装：内核版本号与构建时间串由 SUSFS 覆盖为官方值。
+          # [vdso] .note.Linux 是编译期写进内核镜像的真实版本，进程映射后改不到，
+          # 因此 uname 与 vdso 两个来源会给出不同版本号；需要一致时把编译期
+          # SUBLEVEL/LOCALVERSION 本身设成目标值，那时就不再依赖这项伪装。
+          CONFIG_KSU_SUSFS_SPOOF_UNAME=y
           CONFIG_KSU_SUSFS_ENABLE_LOG=y
           CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y
           CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y
