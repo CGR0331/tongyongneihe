@@ -1048,6 +1048,28 @@ jobs:
               print("::warning::stat.c: MOUNT_ROOT 锚点形态已变化，跳过属性修正")
           STATPATCH
 
+          # 上一刀只清掉 AUTOMOUNT/DAX，MOUNT_ROOT 仍留在 mask 里。改为在写用户空间
+          # 的最后一步 cp_statx 里统一收敛三位：无论哪一层把它写进 kstat，出站值恒定。
+          python3 - fs/stat.c <<'CPSTATX'
+          import pathlib
+          import sys
+
+          path = pathlib.Path(sys.argv[1])
+          source = path.read_text()
+          attr_line = "\ttmp.stx_attributes = stat->attributes;\n"
+          mask_line = "\ttmp.stx_attributes_mask = stat->attributes_mask;\n"
+          attr_new = "\ttmp.stx_attributes = stat->attributes & ~(STATX_ATTR_MOUNT_ROOT | STATX_ATTR_AUTOMOUNT | STATX_ATTR_DAX);\n"
+          mask_new = "\ttmp.stx_attributes_mask = stat->attributes_mask & ~(STATX_ATTR_MOUNT_ROOT | STATX_ATTR_AUTOMOUNT | STATX_ATTR_DAX);\n"
+          if attr_new in source or mask_new in source:
+              print("stat.c: cp_statx 收敛已存在，跳过")
+          elif source.count(attr_line) == 1 and source.count(mask_line) == 1:
+              patched = source.replace(attr_line, attr_new, 1).replace(mask_line, mask_new, 1)
+              path.write_text(patched)
+              print("stat.c: 已在 cp_statx 收敛 attributes/attributes_mask")
+          else:
+              print("::warning::stat.c: cp_statx 锚点形态已变化，跳过收敛")
+          CPSTATX
+
       - name: 集成 Droidspaces 支持
         if: inputs.droidspaces != 'off'
         working-directory: ${{ env.KERNEL_ROOT }}/common
