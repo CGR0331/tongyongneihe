@@ -2002,11 +2002,9 @@ jobs:
           CONFIG_KSU_SUSFS_SUS_PATH=y
           CONFIG_KSU_SUSFS_SUS_MOUNT=y
           CONFIG_KSU_SUSFS_SUS_KSTAT=y
-          # 保留 uname 伪装：内核版本号与构建时间串由 SUSFS 覆盖为官方值。
-          # [vdso] .note.Linux 是编译期写进内核镜像的真实版本，进程映射后改不到，
-          # 因此 uname 与 vdso 两个来源会给出不同版本号；需要一致时把编译期
-          # SUBLEVEL/LOCALVERSION 本身设成目标值，那时就不再依赖这项伪装。
-          CONFIG_KSU_SUSFS_SPOOF_UNAME=y
+          # uname 伪装关闭：SUBLEVEL/LOCALVERSION 与构建时间在编译期就是目标值，
+          # uname、/proc/version、vdso .note.Linux、vermagic 四个来源天然一致。
+          # CONFIG_KSU_SUSFS_SPOOF_UNAME is not set
           CONFIG_KSU_SUSFS_ENABLE_LOG=y
           CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y
           CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y
@@ -2018,6 +2016,16 @@ jobs:
           if grep -qsE '^[[:space:]]*config[[:space:]]+KSU_SUSFS_PRIORITY_UID_FILTER([[:space:]]|$)' "$KERNEL_ROOT/KernelSU/kernel/Kconfig"; then
             echo "# CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER is not set" >> "$DEFCONFIG"
           fi
+
+      - name: 将内核子版本号固定为目标值
+        working-directory: ${{ env.KERNEL_ROOT }}/common
+        run: |
+          # CVE 补丁链已按上游真实 SUBLEVEL 判定完毕，这里才改版本号。
+          # Makefile 的 SUBLEVEL 决定 KERNELVERSION、vdso .note.Linux 与 vermagic，
+          # 设成目标值后 uname 与 vdso 不再需要运行时覆盖。
+          sed -i 's/^SUBLEVEL = .*/SUBLEVEL = 197/' Makefile
+          grep -n '^SUBLEVEL = ' Makefile
+          grep -n '^PATCHLEVEL = ' Makefile
 
       - name: 配置内核名称
         working-directory: ${{ env.KERNEL_ROOT }}
@@ -2292,17 +2300,10 @@ jobs:
 
           gzip -n -k -f -9 ./Image > ./Image.gz
 
-          $MKBOOTIMG --header_version 4 --kernel Image --output boot.img --ramdisk out/ramdisk --os_version 12.0.0 --os_patch_level "${{ inputs.os_patch_level }}"
-          $AVBTOOL add_hash_footer --partition_name boot --partition_size $((64 * 1024 * 1024)) --image boot.img --algorithm SHA256_RSA2048 --key $BOOT_SIGN_KEY_PATH
-          cp ./boot.img ../${{ inputs.android_version }}-${{ inputs.kernel_version }}.${NAME_SUBLEVEL}-${{ inputs.os_patch_level }}-boot.img
-
           $MKBOOTIMG --header_version 4 --kernel Image.gz --output boot-gz.img --ramdisk out/ramdisk --os_version 12.0.0 --os_patch_level "${{ inputs.os_patch_level }}"
           $AVBTOOL add_hash_footer --partition_name boot --partition_size $((64 * 1024 * 1024)) --image boot-gz.img --algorithm SHA256_RSA2048 --key $BOOT_SIGN_KEY_PATH
           cp ./boot-gz.img ../${{ inputs.android_version }}-${{ inputs.kernel_version }}.${NAME_SUBLEVEL}-${{ inputs.os_patch_level }}-boot-gz.img
 
-          $MKBOOTIMG --header_version 4 --kernel Image.lz4 --output boot-lz4.img --ramdisk out/ramdisk --os_version 12.0.0 --os_patch_level "${{ inputs.os_patch_level }}"
-          $AVBTOOL add_hash_footer --partition_name boot --partition_size $((64 * 1024 * 1024)) --image boot-lz4.img --algorithm SHA256_RSA2048 --key $BOOT_SIGN_KEY_PATH
-          cp ./boot-lz4.img ../${{ inputs.android_version }}-${{ inputs.kernel_version }}.${NAME_SUBLEVEL}-${{ inputs.os_patch_level }}-boot-lz4.img
 
       - name: 构建 Boot 镜像 (Android 13+)
         if: inputs.android_version == 'android13' || inputs.android_version == 'android14' || inputs.android_version == 'android15' || inputs.android_version == 'android16' || inputs.android_version == 'android17'
@@ -2310,17 +2311,9 @@ jobs:
         run: |
           gzip -n -k -f -9 ./Image > ./Image.gz
 
-          $MKBOOTIMG --header_version 4 --kernel Image --output boot.img
-          $AVBTOOL add_hash_footer --partition_name boot --partition_size $((64 * 1024 * 1024)) --image boot.img --algorithm SHA256_RSA2048 --key $BOOT_SIGN_KEY_PATH
-          cp ./boot.img ../${{ inputs.android_version }}-${{ inputs.kernel_version }}.${NAME_SUBLEVEL}-${{ inputs.os_patch_level }}-boot.img
-
           $MKBOOTIMG --header_version 4 --kernel Image.gz --output boot-gz.img
           $AVBTOOL add_hash_footer --partition_name boot --partition_size $((64 * 1024 * 1024)) --image boot-gz.img --algorithm SHA256_RSA2048 --key $BOOT_SIGN_KEY_PATH
           cp ./boot-gz.img ../${{ inputs.android_version }}-${{ inputs.kernel_version }}.${NAME_SUBLEVEL}-${{ inputs.os_patch_level }}-boot-gz.img
-
-          $MKBOOTIMG --header_version 4 --kernel Image.lz4 --output boot-lz4.img
-          $AVBTOOL add_hash_footer --partition_name boot --partition_size $((64 * 1024 * 1024)) --image boot-lz4.img --algorithm SHA256_RSA2048 --key $BOOT_SIGN_KEY_PATH
-          cp ./boot-lz4.img ../${{ inputs.android_version }}-${{ inputs.kernel_version }}.${NAME_SUBLEVEL}-${{ inputs.os_patch_level }}-boot-lz4.img
 
       - name: 收集补丁冲突文件
         if: always()
@@ -2363,8 +2356,7 @@ jobs:
         with:
           name: ${{ env.AK3_NAME }}-AnyKernel3
           path: |
-            *AnyKernel3.zip
-            *.img
+            *boot-gz.img
           compression-level: 9
 
       - name: 上传补丁冲突文件
