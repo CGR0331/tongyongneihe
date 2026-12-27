@@ -972,7 +972,7 @@ jobs:
           # 虚拟 inode 的 statx 细节由底层 getattr 填充，但虚拟路径会被当成挂载根，
           # 于是额外带上 MOUNT_ROOT / AUTOMOUNT 这两个只描述挂载结构的属性位，
           # 与真实 EROFS 的 attributes_mask 对不上。返回前把这两位清掉。
-          python3 - "$KERNEL_ROOT/fs/nomount/nomount.c" <<'NMPY'
+          python3 - "fs/nomount/nomount.c" <<'NMPY'
           import pathlib
           import sys
 
