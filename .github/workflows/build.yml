@@ -2023,9 +2023,11 @@ jobs:
           CONFIG_KSU_SUSFS_SUS_PATH=y
           CONFIG_KSU_SUSFS_SUS_MOUNT=y
           CONFIG_KSU_SUSFS_SUS_KSTAT=y
-          # uname 伪装关闭：SUBLEVEL/LOCALVERSION 与构建时间在编译期就是目标值，
-          # uname、/proc/version、vdso .note.Linux、vermagic 四个来源天然一致。
-          # CONFIG_KSU_SUSFS_SPOOF_UNAME is not set
+          # uname 伪装功能保持开启，但不注入任何 uname_value / build_time_value：
+          # 编译期 SUBLEVEL、LOCALVERSION 与构建时间已经是目标值，
+          # uname、/proc/version、vdso .note.Linux、vermagic 四个来源天然一致；
+          # 配置文件里那两项留空即不替换，功能在、伪装不在。
+          CONFIG_KSU_SUSFS_SPOOF_UNAME=y
           CONFIG_KSU_SUSFS_ENABLE_LOG=y
           CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y
           CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y
