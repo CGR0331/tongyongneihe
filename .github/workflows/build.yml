@@ -2040,16 +2040,15 @@ jobs:
             echo "# CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER is not set" >> "$DEFCONFIG"
           fi
 
-      - name: 记录内核子版本号并保持上游最新
+      - name: 将内核子版本号固定为目标值
         working-directory: ${{ env.KERNEL_ROOT }}/common
         run: |
-          # SUBLEVEL 保持同步后的上游最新值，不再改写成 197。
-          # 对外显示的 5.15.197 与那份构建时间由 SUSFS 的 SPOOF_UNAME 提供
-          # （susfs_config 的 uname_value / build_time_value），
-          # 编译产物本身是真实的最新子版本。
+          # CVE 补丁链已按上游真实 SUBLEVEL 判定完毕，这里才改版本号。
+          # Makefile 的 SUBLEVEL 决定 KERNELVERSION、vdso .note.Linux 与 vermagic，
+          # 设成目标值后 uname 与 vdso 不再需要运行时覆盖。
+          sed -i 's/^SUBLEVEL = .*/SUBLEVEL = 197/' Makefile
           grep -n '^SUBLEVEL = ' Makefile
           grep -n '^PATCHLEVEL = ' Makefile
-          echo "子版本号保持上游最新：$(grep '^SUBLEVEL = ' Makefile | awk '{print $3}')"
 
       - name: 配置内核名称
         working-directory: ${{ env.KERNEL_ROOT }}
