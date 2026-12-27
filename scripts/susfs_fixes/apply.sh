@@ -1335,3 +1335,37 @@ for SUSFS_SRC in fs/proc/task_mmu.c fs/namespace.c; do
     exit 1
   fi
 done
+
+# 内核侧硬编码隐藏 /sys/module/kernelsu
+# app 的 sus_path 对 sysfs 目录的登记并不可靠：kernfs 的 inode 会随 dentry 回收重建，
+# AS_FLAGS_SUS_PATH 那一位保不住，检测器一条 stat 就能确认这条目录存在。
+# 这里直接在 susfs_is_inode_sus_path 里按 kernfs_node 的节点名判定，
+# uid 低于 10000（root / system）照旧放行，ksud 读 version 不受影响。
+if [ -f fs/susfs.c ] && ! grep -qF 'KSU_SYS_KERNELSU_HIDE' fs/susfs.c; then
+python3 - <<'PY'
+p = "fs/susfs.c"
+s = open(p, encoding="utf-8").read()
+if "KSU_SYS_KERNELSU_HIDE" in s:
+    raise SystemExit(0)
+for header in ("linux/kernfs.h", "linux/magic.h"):
+    inc = "#include <%s>" % header
+    if inc not in s:
+        s = s.replace("#include <linux/version.h>", "#include <linux/version.h>\n" + inc, 1)
+anchor = "\tif (uid < 10000) {\n\t\treturn false;\n\t}\n"
+inject = anchor + """
+\t/* KSU_SYS_KERNELSU_HIDE: /sys/module/kernelsu 对非特权进程一律不可见 */
+\tif (inode && inode->i_sb && inode->i_sb->s_magic == SYSFS_MAGIC) {
+\t\tstruct kernfs_node *__kn = inode->i_private;
+\t\tif (__kn && __kn->name && !strcmp(__kn->name, "kernelsu") &&
+\t\t    __kn->parent && __kn->parent->name &&
+\t\t    !strcmp(__kn->parent->name, "module"))
+\t\t\treturn true;
+\t}
+"""
+if anchor not in s:
+    raise SystemExit("::error::fs/susfs.c 的 uid 判定锚点缺失，注入中止")
+s = s.replace(anchor, inject, 1)
+open(p, "w", encoding="utf-8").write(s)
+print("fs/susfs.c: 已加 /sys/module/kernelsu 内核侧隐藏")
+PY
+fi
