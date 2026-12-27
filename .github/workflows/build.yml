@@ -2338,6 +2338,23 @@ jobs:
           $AVBTOOL add_hash_footer --partition_name boot --partition_size $((64 * 1024 * 1024)) --image boot-gz.img --algorithm SHA256_RSA2048 --key $BOOT_SIGN_KEY_PATH
           cp ./boot-gz.img ../${{ inputs.android_version }}-${{ inputs.kernel_version }}.${NAME_SUBLEVEL}-${{ inputs.os_patch_level }}-boot-gz.img
 
+      - name: 生成配套 vbmeta
+        working-directory: bootimgs
+        run: |
+          # boot 的 hash footer 每次构建都换成随机盐 + 新签名密钥，digest 与 Image Size
+          # 随之内变。原厂 vbmeta 里那条 boot descriptor 因此必然对不上，
+          # OMK 校验不过就会把「声明已锁」与 SOTER 的状态对立起来，检测器判 A11。
+          # 这里用仓库内的原厂 vbmeta 作基线，把 boot 那条 descriptor 按本次镜像重算，
+          # 产出一份配套的 vbmeta，随 boot 一起上传。
+          cp "$GITHUB_WORKSPACE/prebuilt/vbmeta_baseline.img" ./vbmeta_baseline.img
+          $AVBTOOL update_partition_descriptor \
+            --image ./vbmeta_baseline.img \
+            --partition_image boot-gz.img \
+            --output "../vbmeta-${CONFIG}.img" \
+            --key "$BOOT_SIGN_KEY_PATH" --algorithm SHA256_RSA2048
+          $AVBTOOL info_image --image "../vbmeta-${CONFIG}.img" | grep -A5 "Partition Name:        boot"
+          ls -la "../vbmeta-${CONFIG}.img"
+
       - name: 收集补丁冲突文件
         if: always()
         run: |
@@ -2380,6 +2397,7 @@ jobs:
           name: ${{ env.AK3_NAME }}-AnyKernel3
           path: |
             *boot-gz.img
+            *vbmeta*.img
           compression-level: 9
 
       - name: 上传补丁冲突文件
