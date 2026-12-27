@@ -1026,10 +1026,10 @@ jobs:
               "\tif (nomount_is_virtual_path(&path))\n"
               "\t\tstat->attributes &= ~(STATX_ATTR_MOUNT_ROOT | STATX_ATTR_AUTOMOUNT | STATX_ATTR_DAX);\n"
               "#endif\n"
-              "\t/* EROFS_SUPER_MAGIC_V1: 只读分区不该声明 MOUNT_ROOT/AUTOMOUNT/DAX */\n"
+              "\t/* EROFS_SUPER_MAGIC_V1: 能力声明收敛到文件实际具备的位 */\n"
               "\tif (path.dentry->d_sb->s_magic == 0xE0F5E1E2) {\n"
               "\t\tstat->attributes &= ~(STATX_ATTR_MOUNT_ROOT | STATX_ATTR_AUTOMOUNT | STATX_ATTR_DAX);\n"
-              "\t\tstat->attributes_mask &= ~(STATX_ATTR_MOUNT_ROOT | STATX_ATTR_AUTOMOUNT | STATX_ATTR_DAX);\n"
+              "\t\tstat->attributes_mask &= ~(STATX_ATTR_MOUNT_ROOT | STATX_ATTR_AUTOMOUNT | STATX_ATTR_DAX | STATX_ATTR_VERITY);\n"
               "\t}\n"
           )
           decl = (
