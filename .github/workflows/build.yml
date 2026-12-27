@@ -765,6 +765,27 @@ jobs:
             echo "KSU_LATEST_COMMIT_DATE=未知" >> $GITHUB_ENV
           fi
 
+      # getpriority 的 uid swap 每次命中都会 printk；printk 取控制台信号量并让出 CPU，
+      # 用户态在一次 getpriority 调用后就能看到一次 voluntary context switch。
+      # 删掉热路径那行日志，swap 行为不变，调度痕迹消失。
+      - name: 静音 getpriority 热路径日志
+        if: inputs.ksu_mode != '禁用KSU'
+        working-directory: ${{ env.KERNEL_ROOT }}
+        run: |
+          TARGET="KernelSU/kernel/legacy/ksu_getpriority.h"
+          if [ -f "$TARGET" ]; then
+            sed -i '/ksu_getpriority: uid: %d is set!/d' "$TARGET"
+            echo "剩余相关日志行："
+            grep -n "ksu_getpriority" "$TARGET" | head -8 || true
+            if grep -q 'ksu_getpriority: uid: %d is set!' "$TARGET"; then
+              echo "::error::热路径日志仍在"
+              exit 1
+            fi
+            echo "热路径 printk 已移除"
+          else
+            echo "该变体没有 $TARGET，跳过"
+          fi
+
       # 在内核源码和 KSU 准备完成后再获取 SUSFS，避免在前期集中拉取。
       - name: 克隆 SUSFS 源码
         if: env.ENABLE_SUSFS == 'true'
