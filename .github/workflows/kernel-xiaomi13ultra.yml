@@ -30,11 +30,12 @@ on:
         description: "自定义内核版本名"
         required: false
         type: string
+        default: "5.15.197-android13-8-00017-g6a42d5ffa908-ab15936251"
       build_time:
         description: "自定义构建时间 (留空=自动获取当前北京时间) (示例 Tue Dec  1 08:10:00 UTC 2026)"
         required: false
         type: string
-        default: ""
+        default: "Fri Jul 24 09:15:28 UTC 2026"
       use_kpm:
         description: "KPM 功能（仅SukiSU-Nova支持，开启未修补）"
         required: true
