@@ -969,6 +969,26 @@ jobs:
             echo "CONFIG_NOMOUNT=y 已存在，跳过"
           fi
 
+          # 虚拟 inode 的 statx 细节由底层 getattr 填充，但虚拟路径会被当成挂载根，
+          # 于是额外带上 MOUNT_ROOT / AUTOMOUNT 这两个只描述挂载结构的属性位，
+          # 与真实 EROFS 的 attributes_mask 对不上。返回前把这两位清掉。
+          python3 - "$KERNEL_ROOT/fs/nomount/nomount.c" <<'NMPY'
+          import pathlib
+          import sys
+
+          path = pathlib.Path(sys.argv[1])
+          source = path.read_text()
+          anchor = "            stat->mode = nm_visible_mode(stat->mode);\n"
+          extra = "            stat->attributes &= ~(STATX_ATTR_MOUNT_ROOT | STATX_ATTR_AUTOMOUNT);\n"
+          if extra in source:
+              print("nomount: statx attributes 已归一化，跳过")
+          elif source.count(anchor) == 1:
+              path.write_text(source.replace(anchor, anchor + extra))
+              print("nomount: 已归一化 statx attributes")
+          else:
+              print("::warning::nomount: nm_getattr 形态已变化，跳过 attributes 归一化")
+          NMPY
+
       - name: 集成 Droidspaces 支持
         if: inputs.droidspaces != 'off'
         working-directory: ${{ env.KERNEL_ROOT }}/common
@@ -1901,15 +1921,19 @@ jobs:
           CONFIG_KSU_SUSFS_SUS_PATH=y
           CONFIG_KSU_SUSFS_SUS_MOUNT=y
           CONFIG_KSU_SUSFS_SUS_KSTAT=y
-          CONFIG_KSU_SUSFS_SPOOF_UNAME=y
+          # 关闭 uname 伪装：内核 [vdso] 的 .note.Linux 记录真实版本（例如 5.15.227），
+          # uname 一旦被改成别的值，两者立刻互相矛盾，暴露"内核被替换"这件事。
+          # CONFIG_KSU_SUSFS_SPOOF_UNAME is not set
           CONFIG_KSU_SUSFS_ENABLE_LOG=y
           CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y
           CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y
           CONFIG_KSU_SUSFS_OPEN_REDIRECT=y
           CONFIG_KSU_SUSFS_SUS_MAP=y
           EOF
+          # 关闭 getpriority 的 uid 过滤：开启后读优先级会被 seccomp user-notif 逐次接管，
+          # 而写优先级直通内核，读写两条路线的记账不对等，形成可观测的拦截形态。
           if grep -qsE '^[[:space:]]*config[[:space:]]+KSU_SUSFS_PRIORITY_UID_FILTER([[:space:]]|$)' "$KERNEL_ROOT/KernelSU/kernel/Kconfig"; then
-            echo "CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=y" >> "$DEFCONFIG"
+            echo "# CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER is not set" >> "$DEFCONFIG"
           fi
 
       - name: 配置内核名称
