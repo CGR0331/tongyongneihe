@@ -989,6 +989,60 @@ jobs:
               print("::warning::nomount: nm_getattr 形态已变化，跳过 attributes 归一化")
           NMPY
 
+          # 导出 NoMount 的虚拟路径判定，供 fs/stat.c 在 vfs_statx 收尾时使用。
+          python3 - fs/nomount/nomount.c <<'NMDECL'
+          import pathlib
+          import sys
+
+          path = pathlib.Path(sys.argv[1])
+          source = path.read_text()
+          marker = "bool nomount_is_virtual_path(const struct path *path)"
+          body = (
+              "\nbool nomount_is_virtual_path(const struct path *path)\n"
+              "{\n"
+              "    return nm_inode_is_virtual(d_inode(path->dentry));\n"
+              "}\n"
+              "EXPORT_SYMBOL_GPL(nomount_is_virtual_path);\n"
+          )
+          if marker in source:
+              print("nomount: 虚拟路径判定已导出，跳过")
+          else:
+              path.write_text(source + body)
+              print("nomount: 已导出 nomount_is_virtual_path")
+          NMDECL
+
+          # vfs_statx 在 vfs_getattr 之后按 path.mnt->mnt_root == path.dentry 追加
+          # MOUNT_ROOT，虚拟路径满足该条件，于是 EROFS 文件的 attributes_mask
+          # 多出 MOUNT_ROOT/AUTOMOUNT/DAX 三位。这里对虚拟路径清掉这三位。
+          python3 - fs/stat.c <<'STATPATCH'
+          import pathlib
+          import sys
+
+          path = pathlib.Path(sys.argv[1])
+          source = path.read_text()
+          line = "\t\tstat->attributes |= STATX_ATTR_MOUNT_ROOT;\n"
+          block = (
+              "#ifdef CONFIG_NOMOUNT\n"
+              "\tif (nomount_is_virtual_path(&path))\n"
+              "\t\tstat->attributes &= ~(STATX_ATTR_MOUNT_ROOT | STATX_ATTR_AUTOMOUNT | STATX_ATTR_DAX);\n"
+              "#endif\n"
+          )
+          decl = (
+              "\n#ifdef CONFIG_NOMOUNT\n"
+              "extern bool nomount_is_virtual_path(const struct path *path);\n"
+              "#endif\n"
+          )
+          include = '#include "internal.h"\n'
+          if "nomount_is_virtual_path" in source:
+              print("stat.c: 属性修正已存在，跳过")
+          elif source.count(line) == 1 and source.count(include) == 1:
+              patched = source.replace(include, include + decl, 1).replace(line, line + block, 1)
+              path.write_text(patched)
+              print("stat.c: 已注入虚拟路径的属性修正")
+          else:
+              print("::warning::stat.c: MOUNT_ROOT 锚点形态已变化，跳过属性修正")
+          STATPATCH
+
       - name: 集成 Droidspaces 支持
         if: inputs.droidspaces != 'off'
         working-directory: ${{ env.KERNEL_ROOT }}/common
