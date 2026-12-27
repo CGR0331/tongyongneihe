@@ -2034,10 +2034,10 @@ jobs:
           CONFIG_KSU_SUSFS_OPEN_REDIRECT=y
           CONFIG_KSU_SUSFS_SUS_MAP=y
           EOF
-          # getpriority 的 uid 过滤保持开启：这一层负责让 app 看不到 ksu 的 uid 优先级。
-          # 它热路径上那行 printk 已经在下面那一步里静音，swap 行为不变、调度痕迹消失。
+          # 排查单变量：这一项先关回去。它把 ksu_getpriority.h 编进内核并在 syscall 表上
+          # 换掉 __arm64_sys_getpriority，是本次唯一新增的代码路径，先排除它再谈别的。
           if grep -qsE '^[[:space:]]*config[[:space:]]+KSU_SUSFS_PRIORITY_UID_FILTER([[:space:]]|$)' "$KERNEL_ROOT/KernelSU/kernel/Kconfig"; then
-            echo "CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=y" >> "$DEFCONFIG"
+            echo "# CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER is not set" >> "$DEFCONFIG"
           fi
 
       - name: 将内核子版本号固定为目标值
