@@ -2392,13 +2392,14 @@ jobs:
           if-no-files-found: error
           compression-level: 9
 
-      - name: 上传 boot-gz 镜像
+      - name: 上传 boot-gz 与配套 vbmeta
         if: inputs.artifact_upload_mode == '上传全部'
         uses: actions/upload-artifact@v6
         with:
-          name: ${{ env.AK3_NAME }}-boot-gz
+          name: ${{ env.AK3_NAME }}-boot-gz-vbmeta
           path: |
             *boot-gz.img
+            *vbmeta*.img
           compression-level: 9
 
       - name: 上传补丁冲突文件
